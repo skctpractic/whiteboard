@@ -1,0 +1,31 @@
+.whiteboard-container {
+  text-align: center;
+  margin-top: 20px;
+  font-family: Arial, sans-serif;
+}
+
+.toolbar {
+  margin-bottom: 15px;
+}
+
+.toolbar button {
+  margin: 5px;
+  padding: 10px 15px;
+  font-size: 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  border: none;
+  background: #007bff;
+  color: white;
+}
+
+.toolbar button:hover {
+  background: #0056b3;
+}
+
+.canvas-box {
+  border: 2px solid black;
+  border-radius: 8px;
+  background: white;
+  cursor: crosshair;
+}
