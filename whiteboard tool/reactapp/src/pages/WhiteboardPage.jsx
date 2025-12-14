@@ -2,7 +2,18 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { useParams } from "react-router-dom";
 
-const tools = ["select", "pen", "rect", "ellipse", "text", "pan"];
+// ✅ Innovative tools
+const tools = [
+  "select",
+  "pen",       // normal freehand
+  "marker",    // highlighter freehand
+  "rect",      // card box
+  "ellipse",   // idea bubble
+  "sticky",    // sticky note
+  "connector", // line between ideas
+  "eraser",    // erase shapes
+  "pan",
+];
 
 // Random nice colors for users
 function randomColor() {
@@ -20,7 +31,7 @@ function randomColor() {
 
 // Get bounding box of an element for hit-testing / select
 function getElementBounds(el) {
-  if (el.type === "pen") {
+  if (el.type === "pen" || el.type === "marker") {
     const xs = el.points.map((p) => p.x);
     const ys = el.points.map((p) => p.y);
     const minX = Math.min(...xs);
@@ -30,11 +41,23 @@ function getElementBounds(el) {
     return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
   }
 
-  if (el.type === "rect" || el.type === "ellipse") {
+  if (el.type === "rect" || el.type === "ellipse" || el.type === "sticky") {
     const x1 = el.x;
     const x2 = el.x + el.width;
     const y1 = el.y;
     const y2 = el.y + el.height;
+    const minX = Math.min(x1, x2);
+    const minY = Math.min(y1, y2);
+    const maxX = Math.max(x1, x2);
+    const maxY = Math.max(y1, y2);
+    return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+  }
+
+  if (el.type === "connector") {
+    const x1 = el.x1;
+    const x2 = el.x2;
+    const y1 = el.y1;
+    const y2 = el.y2;
     const minX = Math.min(x1, x2);
     const minY = Math.min(y1, y2);
     const maxX = Math.max(x1, x2);
@@ -134,22 +157,37 @@ const WhiteboardPage = () => {
     ctx.scale(zoom, zoom);
 
     elements.forEach((el) => {
-      ctx.strokeStyle = el.color;
-      ctx.lineWidth = el.strokeWidth;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
 
-      if (el.type === "pen") {
+      if (el.type === "pen" || el.type === "marker") {
         if (!el.points || el.points.length === 0) return;
+
+        ctx.save();
+        ctx.strokeStyle = el.color;
+        ctx.lineWidth = el.strokeWidth;
+
+        if (el.type === "marker") {
+          ctx.lineWidth = (el.strokeWidth || 2) * 3; // thicker
+          ctx.globalAlpha = 0.3; // highlighter effect
+        }
+
         ctx.beginPath();
         ctx.moveTo(el.points[0].x, el.points[0].y);
         el.points.forEach((p) => ctx.lineTo(p.x, p.y));
         ctx.stroke();
+        ctx.restore();
       }
 
       if (el.type === "rect") {
+        ctx.strokeStyle = el.color;
+        ctx.lineWidth = el.strokeWidth;
         ctx.strokeRect(el.x, el.y, el.width, el.height);
       }
 
       if (el.type === "ellipse") {
+        ctx.strokeStyle = el.color;
+        ctx.lineWidth = el.strokeWidth;
         ctx.beginPath();
         ctx.ellipse(
           el.x + el.width / 2,
@@ -161,6 +199,50 @@ const WhiteboardPage = () => {
           Math.PI * 2
         );
         ctx.stroke();
+      }
+
+      if (el.type === "sticky") {
+        const padding = 8;
+        ctx.save();
+        ctx.fillStyle = el.fill || "#fef3c7"; // pale yellow
+        ctx.strokeStyle = el.color || "#f59e0b";
+        ctx.lineWidth = el.strokeWidth || 2;
+        ctx.fillRect(el.x, el.y, el.width, el.height);
+        ctx.strokeRect(el.x, el.y, el.width, el.height);
+
+        ctx.fillStyle = "#111827";
+        ctx.font = "14px sans-serif";
+        const lines = (el.text || "").split("\n");
+        lines.forEach((line, idx) => {
+          ctx.fillText(line, el.x + padding, el.y + padding + 16 * (idx + 1));
+        });
+        ctx.restore();
+      }
+
+      if (el.type === "connector") {
+        ctx.strokeStyle = el.color || "#6b7280";
+        ctx.lineWidth = el.strokeWidth || 2;
+        ctx.beginPath();
+        ctx.moveTo(el.x1, el.y1);
+        ctx.lineTo(el.x2, el.y2);
+        ctx.stroke();
+
+        // small arrow head
+        const angle = Math.atan2(el.y2 - el.y1, el.x2 - el.x1);
+        const size = 8;
+        ctx.beginPath();
+        ctx.moveTo(el.x2, el.y2);
+        ctx.lineTo(
+          el.x2 - size * Math.cos(angle - Math.PI / 6),
+          el.y2 - size * Math.sin(angle - Math.PI / 6)
+        );
+        ctx.lineTo(
+          el.x2 - size * Math.cos(angle + Math.PI / 6),
+          el.y2 - size * Math.sin(angle + Math.PI / 6)
+        );
+        ctx.closePath();
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.fill();
       }
 
       if (el.type === "text") {
@@ -226,7 +308,7 @@ const WhiteboardPage = () => {
       ctx.strokeStyle = "#4b5563";
       ctx.lineWidth = 1;
 
-      if (el.type === "pen") {
+      if (el.type === "pen" || el.type === "marker") {
         if (!el.points || el.points.length === 0) return;
         ctx.beginPath();
         ctx.moveTo(el.points[0].x, el.points[0].y);
@@ -234,7 +316,7 @@ const WhiteboardPage = () => {
         ctx.stroke();
       }
 
-      if (el.type === "rect") {
+      if (el.type === "rect" || el.type === "sticky") {
         ctx.strokeRect(el.x, el.y, el.width, el.height);
       }
 
@@ -249,6 +331,13 @@ const WhiteboardPage = () => {
           0,
           Math.PI * 2
         );
+        ctx.stroke();
+      }
+
+      if (el.type === "connector") {
+        ctx.beginPath();
+        ctx.moveTo(el.x1, el.y1);
+        ctx.lineTo(el.x2, el.y2);
         ctx.stroke();
       }
 
@@ -277,7 +366,7 @@ const WhiteboardPage = () => {
     ws.onopen = () => {
       setIsWsConnected(true);
 
-      // Announce join (optional, used by others)
+      // Announce join
       sendWs({
         type: "JOIN",
         clientId: clientIdRef.current,
@@ -306,7 +395,7 @@ const WhiteboardPage = () => {
         }));
       }
 
-      // Join info (for future expansion; we mostly use CURSOR for names)
+      // Join info
       if (msg.type === "JOIN" && msg.clientId !== clientIdRef.current) {
         setRemoteCursors((prev) => ({
           ...prev,
@@ -380,6 +469,17 @@ const WhiteboardPage = () => {
       return;
     }
 
+    // Eraser – delete on click / drag
+    if (tool === "eraser") {
+      isDrawingRef.current = true;
+      const target = findElementAtPosition(pos);
+      if (target) {
+        const newEls = elementsRef.current.filter((el) => el.id !== target.id);
+        saveHistory(newEls);
+      }
+      return;
+    }
+
     // Select / move tool
     if (tool === "select") {
       const target = findElementAtPosition(pos);
@@ -395,15 +495,39 @@ const WhiteboardPage = () => {
       return;
     }
 
+    // Sticky note
+    if (tool === "sticky") {
+      const text = window.prompt("Sticky note text:") || "";
+      if (text.trim()) {
+        const id = Date.now();
+        const width = 180;
+        const height = 120;
+        const note = {
+          id,
+          type: "sticky",
+          x: pos.x,
+          y: pos.y,
+          width,
+          height,
+          text,
+          color: "#f59e0b",
+          fill: "#fef3c7",
+          strokeWidth,
+        };
+        saveHistory([...elementsRef.current, note]);
+      }
+      return;
+    }
+
     // Drawing tools
     isDrawingRef.current = true;
     const id = Date.now();
     currentElementIdRef.current = id;
 
-    if (tool === "pen") {
+    if (tool === "pen" || tool === "marker") {
       setElements((prev) => [
         ...prev,
-        { id, type: "pen", points: [pos], color: strokeColor, strokeWidth },
+        { id, type: tool, points: [pos], color: strokeColor, strokeWidth },
       ]);
     }
 
@@ -423,11 +547,27 @@ const WhiteboardPage = () => {
       ]);
     }
 
+    if (tool === "connector") {
+      setElements((prev) => [
+        ...prev,
+        {
+          id,
+          type: "connector",
+          x1: pos.x,
+          y1: pos.y,
+          x2: pos.x,
+          y2: pos.y,
+          color: strokeColor,
+          strokeWidth,
+        },
+      ]);
+    }
+
     if (tool === "text") {
       const text = window.prompt("Enter text:");
       if (text) {
         saveHistory([
-          ...elements,
+          ...elementsRef.current,
           { id, type: "text", x: pos.x, y: pos.y, text, color: strokeColor },
         ]);
       }
@@ -457,6 +597,17 @@ const WhiteboardPage = () => {
       return;
     }
 
+    // Eraser while dragging
+    if (tool === "eraser" && isDrawingRef.current) {
+      const pos = screenToWorld(e.clientX, e.clientY);
+      const target = findElementAtPosition(pos);
+      if (target) {
+        const newEls = elementsRef.current.filter((el) => el.id !== target.id);
+        saveHistory(newEls);
+      }
+      return;
+    }
+
     if (!isDrawingRef.current) return;
 
     const pos = screenToWorld(e.clientX, e.clientY);
@@ -472,7 +623,7 @@ const WhiteboardPage = () => {
         prev.map((el) => {
           if (el.id !== id) return el;
 
-          if (el.type === "pen") {
+          if (el.type === "pen" || el.type === "marker") {
             const newPoints = original.points.map((p) => ({
               x: p.x + dx,
               y: p.y + dy,
@@ -480,11 +631,26 @@ const WhiteboardPage = () => {
             return { ...el, points: newPoints };
           }
 
-          if (el.type === "rect" || el.type === "ellipse" || el.type === "text") {
+          if (
+            el.type === "rect" ||
+            el.type === "ellipse" ||
+            el.type === "sticky" ||
+            el.type === "text"
+          ) {
             return {
               ...el,
               x: original.x + dx,
               y: original.y + dy,
+            };
+          }
+
+          if (el.type === "connector") {
+            return {
+              ...el,
+              x1: original.x1 + dx,
+              y1: original.y1 + dy,
+              x2: original.x2 + dx,
+              y2: original.y2 + dy,
             };
           }
 
@@ -499,12 +665,16 @@ const WhiteboardPage = () => {
       prev.map((el) => {
         if (el.id !== id) return el;
 
-        if (el.type === "pen") {
+        if (el.type === "pen" || el.type === "marker") {
           return { ...el, points: [...el.points, pos] };
         }
 
         if (el.type === "rect" || el.type === "ellipse") {
           return { ...el, width: pos.x - el.x, height: pos.y - el.y };
+        }
+
+        if (el.type === "connector") {
+          return { ...el, x2: pos.x, y2: pos.y };
         }
 
         return el;
@@ -514,8 +684,8 @@ const WhiteboardPage = () => {
 
   // MOUSE UP
   const handleMouseUp = () => {
-    if (isDrawingRef.current && tool !== "pan") {
-      saveHistory([...elements]);
+    if (isDrawingRef.current && !["pan", "eraser"].includes(tool)) {
+      saveHistory([...elementsRef.current]);
     }
     isDrawingRef.current = false;
     setIsPanning(false);
@@ -567,11 +737,11 @@ const WhiteboardPage = () => {
       const color = el.color || "#111827";
       const strokeWidthSvg = el.strokeWidth || 2;
 
-      if (el.type === "pen" && el.points && el.points.length > 0) {
+      if ((el.type === "pen" || el.type === "marker") && el.points && el.points.length > 0) {
         const d =
           "M " +
           el.points
-            .map((p, i) => `${p.x} ${p.y}`)
+            .map((p) => `${p.x} ${p.y}`)
             .join(" L ");
         svgContent += `<path d="${d}" fill="none" stroke="${color}" stroke-width="${strokeWidthSvg}" />`;
       }
@@ -586,6 +756,18 @@ const WhiteboardPage = () => {
         const rx = Math.abs(el.width / 2);
         const ry = Math.abs(el.height / 2);
         svgContent += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="none" stroke="${color}" stroke-width="${strokeWidthSvg}" />`;
+      }
+
+      if (el.type === "sticky") {
+        svgContent += `<rect x="${el.x}" y="${el.y}" width="${el.width}" height="${el.height}" fill="${el.fill || "#fef3c7"}" stroke="${el.color || "#f59e0b"}" stroke-width="${strokeWidthSvg}" />`;
+        const lines = (el.text || "").split("\n");
+        lines.forEach((line, idx) => {
+          svgContent += `<text x="${el.x + 8}" y="${el.y + 8 + 16 * (idx + 1)}" fill="#111827" font-size="14" font-family="sans-serif">${line}</text>`;
+        });
+      }
+
+      if (el.type === "connector") {
+        svgContent += `<line x1="${el.x1}" y1="${el.y1}" x2="${el.x2}" y2="${el.y2}" stroke="${color}" stroke-width="${strokeWidthSvg}" />`;
       }
 
       if (el.type === "text") {
@@ -669,6 +851,7 @@ const WhiteboardPage = () => {
               key={t}
               onClick={() => setTool(t)}
               style={{ ...styles.btn, ...(tool === t ? styles.btnActive : {}) }}
+              title={t}
             >
               {t}
             </button>
