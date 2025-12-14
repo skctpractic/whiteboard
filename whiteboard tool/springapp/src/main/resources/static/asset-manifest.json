@@ -1,0 +1,10 @@
+{
+  "files": {
+    "main.js": "/whiteboard/static/js/main.5b6e3951.js",
+    "index.html": "/whiteboard/index.html",
+    "main.5b6e3951.js.map": "/whiteboard/static/js/main.5b6e3951.js.map"
+  },
+  "entrypoints": [
+    "static/js/main.5b6e3951.js"
+  ]
+}
